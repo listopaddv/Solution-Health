@@ -1,0 +1,212 @@
+openapi: 3.2.0
+info:
+  title: Мобильный API «Здоровье+»
+  version: 1.0.0
+servers:
+  - url: /api/v1
+    description: Базовый путь мобильного API на API Gateway
+
+paths:
+  /appointments:
+    get:
+      operationId: listPatientAppointments
+      summary: Получить свои предстоящие записи к врачу
+      description: >
+        API Gateway проверяет токен, а «Расписание» выбирает записи по
+        подтверждённому ID пациента. Сервер применяет фильтры до пагинации
+        и сортирует записи по возрастанию `startsAt`, затем `id`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: >
+            `upcoming` выбирает подтверждённые приёмы, время начала которых
+            позже текущего времени сервера.
+          schema:
+            type: string
+            enum: [upcoming]
+            default: upcoming
+        - name: doctorId
+          in: query
+          description: ID врача. Если указан, возвращаются записи к этому врачу.
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          description: Максимальное число записей на странице.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          description: Число записей, которые нужно пропустить после фильтрации.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Страница записей. При отсутствии записей на странице `items` пуст.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentPage'
+              examples:
+                firstPage:
+                  summary: Первая страница при limit=1
+                  value:
+                    items:
+                      - id: apt-101
+                        status: confirmed
+                        startsAt: '2026-12-10T09:30:00+03:00'
+                        doctor:
+                          id: doc-42
+                          name: Ирина Волкова
+                          specialty: Терапевт
+                        clinic:
+                          name: Клиника «Здоровье+» на Лесной
+                          address: Москва, Лесная улица, 10
+                    pagination:
+                      limit: 1
+                      offset: 0
+                      hasMore: true
+                emptyPage:
+                  summary: Предстоящих записей нет
+                  value:
+                    items: []
+                    pagination:
+                      limit: 20
+                      offset: 0
+                      hasMore: false
+        '400':
+          description: Недопустимое значение параметра запроса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidLimit:
+                  value:
+                    code: INVALID_QUERY
+                    message: Параметр limit должен быть целым числом от 1 до 100.
+                    requestId: req-001
+        '401':
+          description: Токен отсутствует, недействителен или просрочен.
+          headers:
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+              examples:
+                missingToken:
+                  value: Bearer
+                invalidToken:
+                  value: 'Bearer error="invalid_token"'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unauthenticated:
+                  value:
+                    code: UNAUTHENTICATED
+                    message: Войдите в приложение, чтобы увидеть свои записи.
+                    requestId: req-002
+        '500':
+          description: Внутренняя ошибка при получении списка записей.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                internalError:
+                  value:
+                    code: INTERNAL_ERROR
+                    message: Не удалось получить список записей. Попробуйте позже.
+                    requestId: req-003
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Токен доступа в заголовке `Authorization` по HTTPS.
+  schemas:
+    AppointmentPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Appointment'
+        pagination:
+          type: object
+          required: [limit, offset, hasMore]
+          properties:
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 100
+            offset:
+              type: integer
+              minimum: 0
+            hasMore:
+              type: boolean
+              description: Есть записи после текущей страницы.
+    Appointment:
+      type: object
+      required: [id, status, startsAt, doctor, clinic]
+      properties:
+        id:
+          type: string
+          description: ID записи.
+        status:
+          type: string
+          enum: [confirmed]
+          description: Статус записи в «Расписании».
+        startsAt:
+          type: string
+          format: date-time
+          description: Время начала приёма с часовым смещением.
+        doctor:
+          type: object
+          required: [id, name, specialty]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            specialty:
+              type: string
+        clinic:
+          type: object
+          required: [name, address]
+          properties:
+            name:
+              type: string
+            address:
+              type: string
+    Error:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          enum: [INVALID_QUERY, UNAUTHENTICATED, INTERNAL_ERROR]
+        message:
+          type: string
+        requestId:
+          type: string
+          description: ID запроса для обращения в поддержку.

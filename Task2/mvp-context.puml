@@ -1,0 +1,37 @@
+@startuml mvp-context
+!$LEGEND_TITLE_TEXT = "Обозначения"
+!$PERSON_LEGEND_TEXT = "Пользователь"
+!$SYSTEM_LEGEND_TEXT = "Новая система"
+!$EXTERNAL_SYSTEM_LEGEND_TEXT = "Существующая смежная система"
+!$SYSTEM_BG_COLOR = "#666666"
+!$SYSTEM_BORDER_COLOR = "#666666"
+!$EXTERNAL_SYSTEM_BG_COLOR = "#1168BD"
+!$EXTERNAL_SYSTEM_BORDER_COLOR = "#3C7FC0"
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.12.0/C4_Context.puml
+
+title «Здоровье+» | Мобильное приложение пациента | C4 Level 1 | MVP за три месяца
+LAYOUT_TOP_DOWN()
+skinparam nodesep 45
+skinparam ranksep 55
+
+Person(patient, "Пациент")
+System(mobile, "Мобильное приложение пациента", "Клиент и серверный API. Вход в API через API Gateway")
+System_Ext(portal, "Веб-портал", "Канал записи для пациентов и администраторов")
+System_Ext(schedule, "Расписание", "Управляет общими слотами врачей и записями")
+System_Ext(payment, "Платёжный шлюз", "Проводит списания и возвраты")
+System_Ext(notices, "Уведомления", "Хранит привязки устройств и готовит пуши")
+System_Ext(push, "Пуш-провайдеры", "Доставляют сообщения на устройства пациентов")
+
+Rel(patient, mobile, "Записывается, оплачивает услуги и проверяет статус", "Интерфейс приложения")
+Rel(mobile, schedule, "1. Резервирует слот, инициирует оплату. Получает ID записи и статус платежа", "REST / HTTPS, идемпотентная команда и опрос статуса")
+Rel(mobile, notices, "2. Привязывает или отзывает пуш-токен устройства", "REST / HTTPS, идемпотентное обновление")
+Rel(push, mobile, "3. Доставляют пуш об изменении статуса записи", "Асинхронная доставка / APNs, FCM")
+
+Rel(portal, schedule, "Запрашивает свободные слоты и создаёт записи", "Синхронный REST")
+Rel(schedule, payment, "Запрашивает списание, статус платежа или возврат", "Синхронный REST API")
+Rel(schedule, notices, "Публикует события об изменении статуса записи", "Асинхронные события / RabbitMQ")
+Rel(notices, push, "Передаёт пуш и токен устройства", "API отправки / APNs, FCM")
+
+SHOW_LEGEND()
+show stereotype
+@enduml
