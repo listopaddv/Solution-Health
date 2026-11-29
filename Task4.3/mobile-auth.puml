@@ -1,0 +1,38 @@
+@startuml mobile-auth
+title Вход пациента и доступ к мобильному API
+hide footbox
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+
+actor "Пациент" as Patient
+participant "Мобильное\nприложение" as App
+participant "Системный\nбраузер" as Browser
+participant "Сервис входа\n(OpenID Connect)" as Identity
+participant "API Gateway" as Gateway
+participant "Расписание" as Schedule
+
+group Вход через Authorization Code с PKCE
+  Patient -> App: Войти
+  App -> Browser: Открыть страницу входа
+  Browser -> Identity: Запросить код\n(code_challenge S256, state, nonce)
+  Patient -> Browser: Подтвердить личность
+  Browser -> Identity: Передать данные входа
+  Identity --> Browser: Перенаправить на HTTPS-ссылку приложения
+  Browser --> App: Вернуть code и state
+  App -> App: Проверить state
+  App -> Identity: Обменять code и code_verifier\nна токены по HTTPS
+  Identity -> Identity: Проверить код и PKCE
+  Identity --> App: ID-токен, access-токен и refresh-токен
+  App -> App: Проверить ID-токен и nonce
+end
+
+group Запрос записей пациента
+  App -> Gateway: GET /api/v1/appointments\nAuthorization: Bearer <access_token>
+  Gateway -> Gateway: Проверить JWT и права,\nопределить ID пациента
+  Gateway -> Schedule: Запрос с подтверждённым ID пациента\n(mTLS)
+  Schedule -> Schedule: Выбрать записи пациента
+  Schedule --> Gateway: Список записей
+  Gateway --> App: 200 OK, список записей
+end
+@enduml

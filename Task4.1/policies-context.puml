@@ -1,0 +1,35 @@
+@startuml policies-context
+!$LEGEND_TITLE_TEXT = "Обозначения"
+!$PERSON_LEGEND_TEXT = "Пользователь"
+!$SYSTEM_LEGEND_TEXT = "Основная система"
+!$EXTERNAL_SYSTEM_LEGEND_TEXT = "Смежная система"
+!$EXTERNAL_SYSTEM_BG_COLOR = "#616161"
+!$EXTERNAL_SYSTEM_BORDER_COLOR = "#616161"
+!include <C4/C4_Context>
+
+title «Здоровье+» | C4 Level 1 | Интеграция с 1С «Полисы»
+LAYOUT_TOP_DOWN()
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam nodesep 36
+skinparam ranksep 48
+
+Person(patient, "Пациент")
+Person(admin, "Администратор клиники")
+
+System_Ext(mobile, "Мобильное приложение пациента", "Клиент и серверный API")
+System_Ext(schedule, "Расписание", "Управляет записью к врачу")
+System_Ext(portal, "Веб-портал", "Рабочее место сотрудников клиники")
+System(dms, "Сервис интеграции ДМС", "Принимает задачи, объединяет повторные проверки и ограничивает поток к 1С")
+System_Ext(policies, "1С «Полисы»", "Проверяет полисы ДМС и ведёт привязки к пациентам")
+
+Rel_D(patient, mobile, "Управляет полисом ДМС")
+Rel_D(admin, portal, "Работает с полисами пациентов")
+Rel_D(mobile, dms, "Запрашивает проверку или привязку, получает статус")
+Rel_D(schedule, dms, "Запускает проверку полиса для записи, получает статус")
+Rel_D(portal, dms, "Запрашивает проверку или привязку, получает статус")
+Rel_D(dms, policies, "Проверяет и привязывает полисы. До 40 запросов/с суммарно")
+
+SHOW_LEGEND()
+show stereotype
+@enduml

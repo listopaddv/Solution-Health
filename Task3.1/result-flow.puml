@@ -1,0 +1,34 @@
+@startdot
+digraph results {
+  graph [rankdir=TB, bgcolor="white", nodesep=0.42, ranksep=0.44,
+         pad=0.2, fontname="Arial", fontsize=18, labelloc=t,
+         label="От готовности анализа до просмотра в приложении"]
+  node [shape=box, style=rounded, fontname="Arial", fontsize=13, margin="0.16,0.09"]
+  edge [fontname="Arial", fontsize=11, arrowsize=0.7]
+
+  lis [label="LIS\nГотовый результат, пациент, ID и версия"]
+  connector [label="Коннектор\nЧитает изменения с сохранённой позиции"]
+  crm [label="CRM\nПроверяет пациента, ID и версию"]
+  commit [label="CRM / PostgreSQL\nПубликует результат и сохраняет событие\nв outbox одной транзакцией"]
+  cursor [label="Коннектор\nСохраняет подтверждённую позицию"]
+  repair [label="CRM сохраняет версию для разбора\nПубликация ждёт исправления привязки"]
+  read [label="Мобильный API → CRM\nПроверка токена и прав на результат"]
+  screen [shape=oval, label="Пациент видит актуальный анализ"]
+  bus [label="Outbox → RabbitMQ\nПубликация с подтверждением"]
+  notice [label="Уведомления → пуш-провайдер\nСообщение о готовности"]
+
+  lis -> connector [label=" Выгрузка изменений"]
+  connector -> crm [label=" REST / HTTPS, повтор при тайм-ауте"]
+  crm -> commit [label=" Новая версия"]
+  crm -> repair [label=" Неизвестный пациент"]
+  repair -> crm [style=dashed, constraint=false, label=" Привязка исправлена"]
+  repair -> cursor [label=" Принято на разбор"]
+  crm -> cursor [label=" Повтор или старая версия"]
+  commit -> cursor [label=" Успешная фиксация"]
+  commit -> read [label=" Пациент открывает раздел"]
+  commit -> bus [label=" В фоне"]
+  bus -> notice [label=" Обработка по ID события"]
+  notice -> read [style=dashed, label=" Переход из пуша"]
+  read -> screen [label=" Опубликованный результат по HTTPS"]
+}
+@enddot

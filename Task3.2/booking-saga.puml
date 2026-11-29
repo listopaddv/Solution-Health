@@ -1,0 +1,60 @@
+@startuml booking-saga
+title Запись к врачу с оплатой и резервом в лаборатории
+
+hide footbox
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+
+actor "Пациент" as Patient
+participant "Приложение" as App
+participant "Мобильный API\n(API Gateway)" as API
+participant "Расписание\n(оркестратор SAGA)" as Schedule
+participant "Адаптер ДМС\n(серверный API)" as DMS
+participant "1С: Полисы" as Policies
+participant "Платёжный\nшлюз" as Payment
+participant "LIS" as Lab
+queue "RabbitMQ" as Broker
+participant "Уведомления" as Notices
+participant "Пуш-провайдер" as Push
+
+Patient -> App: Подтвердить запись\nи оплату
+App -> API: POST /bookings\nIdempotency-Key
+API -> API: Проверить токен\nи лимит запросов
+API -> Schedule: Передать слоты, полис,\nID пациента и ключ
+Schedule -> Schedule: Одной транзакцией сохранить ключ,\nрезерв врача и задачу SAGA
+Schedule --> API: ID записи, «В обработке»
+API --> App: 202 Accepted, ID записи
+
+group Фоновая обработка
+  Schedule -> DMS: Поставить проверку\nполиса в очередь
+  DMS --> Schedule: ID проверки
+  DMS -> Policies: Проверить полис\n(HTTP)
+  Policies --> DMS: Полис действителен
+  Schedule -> DMS: Получить результат по ID
+  DMS --> Schedule: Полис действителен
+
+  Schedule -> Schedule: Проверить срок резерва\nи сохранить ключ платежа
+  Schedule -> Payment: Списать сумму по ключу платежа\n(REST)
+  Payment --> Schedule: Оплачено, ID платежа
+  Schedule -> Lab: Зарезервировать время забора\nпо ключу операции через адаптер LIS
+  Lab --> Schedule: Зарезервировано, ID брони
+  Schedule -> Schedule: Одной транзакцией подтвердить слот врача,\nсохранить итог и событие в outbox
+end
+
+par Проверка статуса
+  App -> API: GET /bookings/{id}
+  API -> Schedule: Получить статус\nзаписи пациента
+  Schedule --> API: Подтверждена, оплата и оба слота
+  API --> App: 200 OK, детали записи
+  App --> Patient: Показать подтверждение
+else Уведомление в фоне
+  Schedule -> Broker: Опубликовать событие из outbox
+  Broker --> Schedule: Подтверждение публикации
+  Broker ->> Notices: Передать событие с ID
+  Notices -> Notices: Сохранить задание\nпо ID события
+  Notices --> Broker: Подтвердить получение
+  Notices -> Push: Отправить пуш
+  Push ->> App: Пуш о подтверждении записи
+end
+@enduml
